@@ -1,0 +1,34 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.env
+.venv
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# PyTorch / model artifacts
+*.pt
+*.pth
+
+# Windows installer downloaded by bootstrap scripts
+vc_redist.x64.exe
+
+# Logs
+*.log
+
+# Test caches
+.pytest_cache/
