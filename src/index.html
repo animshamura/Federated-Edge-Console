@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Federated Edge Console</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #151a22; --muted: #5a6473; --line: #e2e5ea;
+    --accent: #4338ca; --accent-ink: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+    --pred: #4338ca; --actual: #0f766e; --signal: #334155;
+    --hm-neg: #2563eb; --hm-mid: #eef0f4; --hm-pos: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1116; --panel: #171b22; --ink: #e8ebf0; --muted: #98a1b0; --line: #2a303a;
+      --accent: #818cf8; --accent-ink: #0e1116; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+      --pred: #818cf8; --actual: #2dd4bf; --signal: #cbd5e1;
+      --hm-neg: #3b82f6; --hm-mid: #222934; --hm-pos: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.ok .dot { background: var(--ok); } .pill.ok { color: var(--ok); }
+  .pill.wait .dot { background: var(--warn); } .pill.wait { color: var(--warn); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 16px;
+    grid-template-columns: 1fr; }
+  @media (min-width: 900px) { main { grid-template-columns: 1.15fr 0.85fr; } .wide { grid-column: 1 / -1; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  h2 { font-size: 13px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button:disabled { opacity: 0.55; cursor: progress; }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); }
+  label output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  canvas { display: block; width: 100%; }
+  #heat { height: 220px; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--line); }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 4px 0 14px; }
+  .chart { height: 150px; }
+  .chart.tall { height: 190px; }
+  .big { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 8px; min-height: 1.4em; }
+  .meter { position: relative; height: 10px; border-radius: 6px; background: var(--line); margin: 14px 0 6px; }
+  .meter .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; background: var(--ok); transition: width .25s; }
+  .meter .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--bad); }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid currentColor; }
+  .badge.stable { color: var(--ok); } .badge.drift { color: var(--bad); } .badge.collect { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .tablewrap { overflow-x: auto; margin-top: 14px; }
+  @media (max-width: 600px) {
+    th, td { padding: 6px 4px; font-size: 12px; }
+    th:nth-child(2), td:nth-child(2) { display: none; }
+  }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 30px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Federated Edge Console</h1>
+    <p>Send a 100 &times; 64 signal to the TorchScript model and watch predictions and drift.</p>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <a href="/docs" style="color:var(--muted);font-size:13px">API docs</a>
+    <span class="pill" id="health" role="status"><span class="dot"></span><span id="healthText">Checking&hellip;</span></span>
+  </div>
+</header>
+
+<main>
+  <section aria-labelledby="inputH">
+    <h2 id="inputH">1 &middot; Input signal</h2>
+    <div class="row" role="group" aria-label="Presets">
+      <button data-preset="normal" type="button">Normal</button>
+      <button data-preset="drift" type="button">Drifted (3.5&times;)</button>
+      <button data-preset="noise" type="button">Pure noise</button>
+    </div>
+    <div class="sliders">
+      <label>Amplitude <output id="ampOut">1.0</output>
+        <input id="amp" type="range" min="0" max="8" step="0.1" value="1"></label>
+      <label>Noise <output id="noiseOut">0.10</output>
+        <input id="noise" type="range" min="0" max="2" step="0.05" value="0.1"></label>
+    </div>
+    <canvas id="heat" width="64" height="100" role="img" aria-label="Heatmap of the 100 by 64 input matrix"></canvas>
+    <div class="axis"><span>&darr; 100 features</span><span>time steps (64) &rarr;</span></div>
+    <p class="legend" style="margin-bottom:4px"><span><i style="background:var(--signal)"></i>Mean across features</span></p>
+    <canvas id="mean" class="chart" role="img" aria-label="Mean signal over time"></canvas>
+  </section>
+
+  <section aria-labelledby="resH">
+    <h2 id="resH">2 &middot; Prediction</h2>
+    <div class="row">
+      <button id="predictBtn" class="primary" type="button">Predict</button>
+      <button id="streamBtn" type="button" aria-pressed="false">Start stream</button>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+    <div aria-live="polite">
+      <div class="big" id="pred">&mdash;</div>
+      <div class="meta" id="meta">Press Predict to call <code>/v1/predict</code>.</div>
+    </div>
+    <div class="err" id="error" role="alert"></div>
+
+    <h2 style="margin-top:18px">Drift monitor</h2>
+    <div><span class="badge collect" id="driftBadge">Collecting 0/10</span></div>
+    <div class="meter" aria-hidden="true"><div class="fill" id="driftFill"></div><div class="mark" id="driftMark"></div></div>
+    <div class="meta" id="driftMeta">Rolling mean of the last 15 absolute errors vs. threshold 1.2.</div>
+  </section>
+
+  <section class="wide" aria-labelledby="histH">
+    <h2 id="histH">3 &middot; History</h2>
+    <div class="legend">
+      <span><i style="background:var(--pred)"></i>Predicted</span>
+      <span><i style="background:var(--actual)"></i>Actual (noiseless next-step mean)</span>
+    </div>
+    <canvas id="hist" class="chart tall" role="img" aria-label="Predicted versus actual values per run"></canvas>
+    <div class="legend" style="margin-top:14px">
+      <span><i style="background:var(--warn)"></i>Absolute error</span>
+      <span><i style="background:var(--bad)"></i>Drift threshold 1.2</span>
+    </div>
+    <canvas id="errc" class="chart" role="img" aria-label="Absolute error per run with drift threshold"></canvas>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Run</th><th>Amplitude</th><th>Predicted</th><th>Actual</th><th>|Error|</th><th>Latency</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" style="text-align:center;color:var(--muted)">No runs yet</td></tr></tbody>
+    </table></div>
+  </section>
+</main>
+<footer>
+  &ldquo;Actual&rdquo; is computed in the browser from the generated signal. The drift monitor mirrors the server&rsquo;s
+  rule (rolling window of 15, needs 10 samples, threshold 1.2) but runs client-side for display only.
+</footer>
+
+<script>
+const ROWS = 100, COLS = 64, DT = 50 / 399, THRESH = 1.2, WINDOW = 15, MIN_N = 10;
+const $ = (id) => document.getElementById(id);
+const state = { matrix: null, target: null, runs: [], busy: false, timer: null, healthy: false };
+
+/* ---------- helpers ---------- */
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hex = (h) => { const n = parseInt(h.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const fmt = (v, d = 3) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+
+/* ---------- signal generation (same shape as EdgeNode in train_federated.py) ---------- */
+function generate() {
+  const amp = +$('amp').value, noise = +$('noise').value;
+  const t0 = Math.random() * (50 - (COLS + 1) * DT);
+  const m = [];
+  for (let i = 0; i < ROWS; i++) {
+    const row = new Array(COLS);
+    for (let k = 0; k < COLS; k++) row[k] = +(amp * Math.sin(t0 + k * DT + 0.1 * i) + noise * gauss()).toFixed(4);
+    m.push(row);
+  }
+  let target = 0;
+  for (let i = 0; i < ROWS; i++) target += amp * Math.sin(t0 + COLS * DT + 0.1 * i);
+  state.matrix = m; state.target = target / ROWS;
+  drawInput();
+}
+
+/* ---------- drawing ---------- */
+function drawHeatmap() {
+  const cv = $('heat'), c = cv.getContext('2d');
+  if (!state.matrix) return;
+  let vmax = 1e-6;
+  for (const r of state.matrix) for (const v of r) vmax = Math.max(vmax, Math.abs(v));
+  const neg = hex(cssVar('--hm-neg')), mid = hex(cssVar('--hm-mid')), pos = hex(cssVar('--hm-pos'));
+  const img = c.createImageData(COLS, ROWS);
+  for (let i = 0; i < ROWS; i++) for (let k = 0; k < COLS; k++) {
+    const t = state.matrix[i][k] / vmax, end = t < 0 ? neg : pos, a = Math.abs(t), o = (i * COLS + k) * 4;
+    for (let j = 0; j < 3; j++) img.data[o + j] = Math.round(mid[j] + (end[j] - mid[j]) * a);
+    img.data[o + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+}
+
+function drawLines(canvas, series, o = {}) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const c = canvas.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+  const pad = { l: 46, r: 12, t: 10, b: 22 }, muted = cssVar('--muted'), grid = cssVar('--line');
+  c.font = '11px system-ui, sans-serif'; c.textBaseline = 'middle';
+  const all = series.flatMap((s) => s.values); if (o.hline != null) all.push(o.hline);
+  if (!all.length) { c.fillStyle = muted; c.textAlign = 'center'; c.fillText(o.empty || 'No data yet', w / 2, h / 2); return; }
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (o.zero) lo = Math.min(lo, 0);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pv = (hi - lo) * 0.08; hi += pv; if (!(o.zero && lo === 0)) lo -= pv;
+  const n = Math.max(...series.map((s) => s.values.length));
+  const X = (i) => pad.l + (n <= 1 ? (w - pad.l - pad.r) / 2 : (i * (w - pad.l - pad.r)) / (n - 1));
+  const Y = (v) => pad.t + ((hi - v) * (h - pad.t - pad.b)) / (hi - lo);
+  c.lineWidth = 1; c.textAlign = 'right';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + ((hi - lo) * g) / 4, y = Y(v);
+    c.strokeStyle = grid; c.beginPath(); c.moveTo(pad.l, y); c.lineTo(w - pad.r, y); c.stroke();
+    c.fillStyle = muted; c.fillText(v.toFixed(2), pad.l - 6, y);
+  }
+  c.textAlign = 'left'; c.fillStyle = muted; c.fillText(o.xFirst || '', pad.l, h - 8);
+  c.textAlign = 'right'; c.fillText(o.xLast || '', w - pad.r, h - 8);
+  if (o.hline != null) {
+    c.strokeStyle = cssVar('--bad'); c.setLineDash([5, 4]); c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(pad.l, Y(o.hline)); c.lineTo(w - pad.r, Y(o.hline)); c.stroke(); c.setLineDash([]);
+  }
+  for (const s of series) {
+    c.strokeStyle = c.fillStyle = cssVar(s.color); c.lineWidth = 2; c.lineJoin = 'round';
+    c.beginPath(); s.values.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v)))); c.stroke();
+    if (n <= 30) s.values.forEach((v, i) => { c.beginPath(); c.arc(X(i), Y(v), 3, 0, 7); c.fill(); });
+  }
+}
+
+function drawInput() {
+  drawHeatmap();
+  if (!state.matrix) return;
+  const mean = Array.from({ length: COLS }, (_, k) => state.matrix.reduce((s, r) => s + r[k], 0) / ROWS);
+  drawLines($('mean'), [{ values: mean, color: '--signal' }], { xFirst: 't = 1', xLast: 't = 64' });
+}
+
+function drawHistory() {
+  const r = state.runs, last = r.length ? '#' + r[r.length - 1].n : '';
+  drawLines($('hist'), [
+    { values: r.map((x) => x.pred), color: '--pred' },
+    { values: r.map((x) => x.actual), color: '--actual' }],
+    { empty: 'Run a prediction to see results', xFirst: r.length ? '#' + r[0].n : '', xLast: last });
+  drawLines($('errc'), [{ values: r.map((x) => x.err), color: '--warn' }],
+    { hline: THRESH, zero: true, empty: 'Run a prediction to see results', xFirst: r.length ? '#' + r[0].n : '', xLast: last });
+}
+
+/* ---------- results ---------- */
+let runCounter = 0;
+function record(pred, ms) {
+  const err = Math.abs(pred - state.target);
+  state.runs.push({ n: ++runCounter, amp: +$('amp').value, pred, actual: state.target, err, ms });
+  if (state.runs.length > 60) state.runs.shift();
+  $('pred').textContent = fmt(pred, 4);
+  $('meta').textContent = `actual ${fmt(state.target, 4)} · |error| ${fmt(err, 4)} · ${Math.round(ms)} ms`;
+  $('error').textContent = '';
+  renderRuns(); updateDrift(); drawHistory();
+}
+
+function renderRuns() {
+  const body = $('rows'); body.textContent = '';
+  const rows = state.runs.slice(-8).reverse();
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No runs yet</td></tr>'; return; }
+  for (const x of rows) {
+    const tr = document.createElement('tr');
+    [`#${x.n}`, fmt(x.amp, 1), fmt(x.pred, 4), fmt(x.actual, 4), fmt(x.err, 4), Math.round(x.ms) + ' ms']
+      .forEach((t) => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+    body.appendChild(tr);
+  }
+}
+
+function updateDrift() {
+  const win = state.runs.slice(-WINDOW).map((x) => x.err), n = win.length;
+  const mean = n ? win.reduce((a, b) => a + b, 0) / n : 0;
+  const badge = $('driftBadge'), fill = $('driftFill');
+  const scale = THRESH * 1.5;
+  fill.style.width = Math.min(mean / scale, 1) * 100 + '%';
+  $('driftMark').style.left = (THRESH / scale) * 100 + '%';
+  if (n < MIN_N) { badge.className = 'badge collect'; badge.textContent = `Collecting ${n}/${MIN_N}`; fill.style.background = cssVar('--muted'); }
+  else if (mean > THRESH) { badge.className = 'badge drift'; badge.textContent = 'Drift detected'; fill.style.background = cssVar('--bad'); }
+  else { badge.className = 'badge stable'; badge.textContent = 'Stable'; fill.style.background = cssVar('--ok'); }
+  $('driftMeta').textContent = n
+    ? `Rolling mean error ${fmt(mean, 4)} over ${n}/${WINDOW} runs · threshold ${THRESH}`
+    : 'Rolling mean of the last 15 absolute errors vs. threshold 1.2.';
+}
+
+/* ---------- API ---------- */
+async function predict() {
+  if (state.busy) return;
+  if (!state.matrix) generate();
+  state.busy = true; $('predictBtn').disabled = true;
+  const t0 = performance.now();
+  try {
+    const res = await fetch('/v1/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ matrix: state.matrix }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'HTTP ' + res.status);
+    record(body.prediction, performance.now() - t0);
+  } catch (e) {
+    $('error').textContent = 'Request failed: ' + e.message;
+  } finally { state.busy = false; $('predictBtn').disabled = false; }
+}
+
+async function checkHealth() {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+  try { const r = await fetch('/health', { signal: ctl.signal, cache: 'no-store' }); state.healthy = r.ok; }
+  catch { state.healthy = false; }
+  clearTimeout(timer);
+  $('health').className = 'pill ' + (state.healthy ? 'ok' : 'wait');
+  $('healthText').textContent = state.healthy ? 'Model online' : 'Waking up / offline';
+}
+
+/* ---------- controls ---------- */
+const PRESETS = { normal: [1, 0.1], drift: [3.5, 0.1], noise: [0, 1] };
+function setSliders(a, n) {
+  $('amp').value = a; $('noise').value = n;
+  $('ampOut').textContent = (+a).toFixed(1); $('noiseOut').textContent = (+n).toFixed(2);
+}
+document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+  setSliders(...PRESETS[b.dataset.preset]); generate();
+}));
+$('amp').addEventListener('input', () => { $('ampOut').textContent = (+$('amp').value).toFixed(1); generate(); });
+$('noise').addEventListener('input', () => { $('noiseOut').textContent = (+$('noise').value).toFixed(2); generate(); });
+$('predictBtn').addEventListener('click', () => { generate(); predict(); });
+$('clearBtn').addEventListener('click', () => {
+  state.runs = []; runCounter = 0; $('pred').textContent = '—'; $('error').textContent = '';
+  $('meta').textContent = 'Press Predict to call /v1/predict.'; renderRuns(); updateDrift(); drawHistory();
+});
+$('streamBtn').addEventListener('click', () => {
+  const on = !state.timer;
+  if (on) { state.timer = setInterval(() => { generate(); predict(); }, 1500); generate(); predict(); }
+  else { clearInterval(state.timer); state.timer = null; }
+  $('streamBtn').textContent = on ? 'Stop stream' : 'Start stream';
+  $('streamBtn').classList.toggle('on', on); $('streamBtn').setAttribute('aria-pressed', String(on));
+});
+
+/* redraw on resize and theme change */
+const redraw = () => { drawInput(); drawHistory(); updateDrift(); };
+new ResizeObserver(redraw).observe(document.body);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+
+generate(); renderRuns(); updateDrift(); drawHistory(); checkHealth(); setInterval(checkHealth, 5000);
+</script>
+</body>
+</html>

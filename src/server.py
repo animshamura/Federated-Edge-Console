@@ -8,12 +8,26 @@ except Exception as e:
         "Use Python 3.11/3.12 on Windows, install the x64 Visual C++ Redistributable, and then reinstall torch. "
         f"Original error: {e}"
     ) from e
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from event_bus import EventBus, Event, PredictionRequest
 
 app = FastAPI(title="Distributed Federated Edge Inference Gateway")
 MODEL_PATH = "optimized_mixer_tcn.pt"
+INDEX_HTML = Path(__file__).parent / "static" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+async def console():
+    """Web console for trying the model in a browser."""
+    return FileResponse(INDEX_HTML)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
 
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"Deployment crash: Serialized tensor asset '{MODEL_PATH}' missing. Run pipeline first.")

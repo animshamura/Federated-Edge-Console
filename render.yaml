@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: privacy-preserving-ml
+    runtime: python
+    plan: free            # 512 MB RAM. Switch to "starter" if the service runs out of memory.
+    # Build: install deps, then train and save optimized_mixer_tcn.pt into the repo root.
+    # (The .pt file is git-ignored, so it has to be produced during the build.)
+    buildCommand: pip install -r requirements.txt && python src/train_federated.py
+    # Run from the repo root so MODEL_PATH resolves; --app-dir puts src/ on the import path
+    # because the code uses flat imports (from event_bus import ...).
+    startCommand: uvicorn server:app --app-dir src --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health

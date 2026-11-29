@@ -1,0 +1,8 @@
+# CPU-only PyTorch wheels (the default Linux wheel bundles CUDA and is ~2 GB,
+# which is too big and too memory-hungry for a 512 MB Render instance)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+numpy
+fastapi
+uvicorn
+pydantic
