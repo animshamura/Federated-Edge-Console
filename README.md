@@ -1,4 +1,4 @@
-# Privacy Preserving ML System
+# Federated-Edge-Console
 
 A prototype repository implementing a privacy-aware federated learning and inference pipeline with an event-driven orchestration layer.
 
