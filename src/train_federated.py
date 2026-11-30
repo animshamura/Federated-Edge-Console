@@ -73,11 +73,15 @@ class CorrelationRegularizedLoss(nn.Module):
         self.alpha = alpha
 
     def forward(self, y_pred: torch.Tensor, y_true: torch.Tensor) -> torch.Tensor:
-        loss_cosh = torch.log(torch.cosh(y_pred - y_true)).mean()
+        # Numerically stable log(cosh(d)) = d + softplus(-2d) - log(2)
+        d = y_pred - y_true
+        loss_cosh = (d + torch.nn.functional.softplus(-2.0 * d) - 0.6931471805599453).mean()
         vx = y_pred - torch.mean(y_pred)
         vy = y_true - torch.mean(y_true)
         eps = 1e-8
-        rho = torch.sum(vx * vy) / (torch.sqrt(torch.sum(vx ** 2)) * torch.sqrt(torch.sum(vy ** 2)) + eps)
+        # eps goes INSIDE the sqrt. With a batch of one sample vx and vy are exactly 0, and the
+        # gradient of sqrt(0) is infinite, which turned every weight into NaN.
+        rho = torch.sum(vx * vy) / (torch.sqrt(torch.sum(vx ** 2) + eps) * torch.sqrt(torch.sum(vy ** 2) + eps))
         return (1.0 - self.alpha) * loss_cosh + self.alpha * (1.0 - rho)
 
 
@@ -250,6 +254,12 @@ async def execute_system_simulation():
     dummy_input = torch.rand(1, 100, 64)
     with torch.no_grad():
         traced_cell = torch.jit.trace(server.global_model, dummy_input)
+
+    # Fail the build instead of shipping a broken model
+    with torch.no_grad():
+        sanity = traced_cell(torch.rand(1, 100, 64))
+    if not torch.isfinite(sanity).all():
+        raise RuntimeError("Trained model outputs NaN/inf; refusing to save it.")
 
     compiled_output_path = "optimized_mixer_tcn.pt"
     torch.jit.save(traced_cell, compiled_output_path)
